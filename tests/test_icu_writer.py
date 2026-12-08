@@ -1,0 +1,77 @@
+import pytest
+
+from src.icu_writer import IcuError, IcuWriter, build_payload
+
+
+def test_build_payload_keeps_all_three():
+    metrics = {"respiration": 15.3, "readiness": 62, "avgSleepingHR": 52.5}
+    assert build_payload(metrics) == {"respiration": 15.3, "readiness": 62, "avgSleepingHR": 52.5}
+
+
+def test_build_payload_omits_missing_readiness():
+    metrics = {"respiration": 15.3, "readiness": None, "avgSleepingHR": 52.5}
+    assert build_payload(metrics) == {"respiration": 15.3, "avgSleepingHR": 52.5}
+
+
+def test_build_payload_empty_when_all_none():
+    metrics = {"respiration": None, "readiness": None, "avgSleepingHR": None}
+    assert build_payload(metrics) == {}
+
+
+def test_build_payload_ignores_unexpected_keys():
+    metrics = {"respiration": 15.3, "stress": 5, "sleepSecs": 100}
+    assert build_payload(metrics) == {"respiration": 15.3}
+
+
+class FakeResponse:
+    def __init__(self, status_code, data):
+        self.status_code = status_code
+        self._data = data
+
+    def json(self):
+        return self._data
+
+
+class FakeSession:
+    def __init__(self, response=None, error=None):
+        self.response = response
+        self.error = error
+        self.calls = []
+
+    def put(self, url, **kwargs):
+        self.calls.append({"url": url, **kwargs})
+        if self.error is not None:
+            raise self.error
+        return self.response
+
+
+def _writer(session):
+    return IcuWriter(user_id="i1", api_key="k1", session=session)
+
+
+def test_put_day_url_auth_and_body():
+    session = FakeSession(response=FakeResponse(200, {"id": "2026-12-08"}))
+    _writer(session).put_day("2026-12-08", {"readiness": 62})
+    call = session.calls[0]
+    assert call["url"] == "https://intervals.icu/api/v1/athlete/i1/wellness/2026-12-08"
+    assert call["json"] == {"id": "2026-12-08", "readiness": 62}
+    assert call["auth"] == ("API_KEY", "k1")
+    assert call["timeout"] == 30
+
+
+def test_put_day_returns_json():
+    session = FakeSession(response=FakeResponse(200, {"id": "2026-12-08", "respiration": 15.0}))
+    result = _writer(session).put_day("2026-12-08", {"respiration": 15.0})
+    assert result == {"id": "2026-12-08", "respiration": 15.0}
+
+
+def test_put_day_raises_icu_error_on_400():
+    session = FakeSession(response=FakeResponse(400, {"error": "bad"}))
+    with pytest.raises(IcuError):
+        _writer(session).put_day("2026-12-08", {"readiness": 62})
+
+
+def test_put_day_raises_icu_error_on_network_error():
+    session = FakeSession(error=OSError("connection reset"))
+    with pytest.raises(IcuError):
+        _writer(session).put_day("2026-12-08", {"readiness": 62})
