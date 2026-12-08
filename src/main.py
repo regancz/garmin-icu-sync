@@ -18,6 +18,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dry-run", action="store_true", help="只取数不写入")
     args = parser.parse_args(argv)
 
+    if args.days is not None and args.days < 1:
+        print("--days 必须 >= 1", file=sys.stderr)
+        return 1
+
     try:
         config = load_config(args.config)
     except ConfigError as e:

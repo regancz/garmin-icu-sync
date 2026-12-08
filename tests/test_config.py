@@ -29,6 +29,34 @@ def test_days_defaults_to_7_when_sync_missing(tmp_path):
     assert cfg["sync"] == {"days": 7}
 
 
+def test_days_defaults_to_7_when_key_missing(tmp_path):
+    bad = json.loads(json.dumps(VALID))
+    bad["sync"] = {}
+    cfg = load_config(_write(tmp_path, bad))
+    assert cfg["sync"] == {"days": 7}
+
+
+def test_sync_days_zero_raises_config_error(tmp_path):
+    bad = json.loads(json.dumps(VALID))
+    bad["sync"] = {"days": 0}
+    with pytest.raises(ConfigError, match="days"):
+        load_config(_write(tmp_path, bad))
+
+
+def test_sync_days_non_int_raises_config_error(tmp_path):
+    bad = json.loads(json.dumps(VALID))
+    bad["sync"] = {"days": "x"}
+    with pytest.raises(ConfigError, match="days"):
+        load_config(_write(tmp_path, bad))
+
+
+def test_top_level_not_object_raises_config_error(tmp_path):
+    p = tmp_path / "config.json"
+    p.write_text("[1, 2]")
+    with pytest.raises(ConfigError):
+        load_config(str(p))
+
+
 def test_missing_file_raises_config_error(tmp_path):
     with pytest.raises(ConfigError):
         load_config(str(tmp_path / "nope.json"))

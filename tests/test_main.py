@@ -88,6 +88,12 @@ def test_main_days_flag_overrides_config(tmp_path, monkeypatch):
     assert calls["days"] == 3
 
 
+def test_main_rejects_days_below_one(tmp_path, monkeypatch, capsys):
+    _patch(monkeypatch)
+    assert main_mod.main(["--config", _config(tmp_path), "--days", "0"]) == 1
+    assert "days" in capsys.readouterr().err
+
+
 def test_main_returns_1_on_config_error(tmp_path, monkeypatch, capsys):
     _patch(monkeypatch)
     assert main_mod.main(["--config", str(tmp_path / "nope.json")]) == 1
