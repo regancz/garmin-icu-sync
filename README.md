@@ -49,8 +49,10 @@ crontab -e
 追加一行（每天 09:30，日志在 `data/cron.log`）：
 
 ```
-30 9 * * * cd /Users/charles/Project/Android/github/garmin-icu-sync && .venv/bin/python -m src.main --config config.json >> data/cron.log 2>&1
+30 9 * * * cd /Users/charles/Project/Android/github/garmin-icu-sync && mkdir -p data && .venv/bin/python -m src.main --config config.json >> data/cron.log 2>&1
 ```
+
+注意 `mkdir -p data` 不能省：shell 重定向在命令执行前打开 `data/cron.log`，目录不存在时整条命令直接失败、同步根本不会启动。
 
 ## 开发
 
