@@ -74,6 +74,14 @@ def test_main_dry_run_flag_passes_through(tmp_path, monkeypatch):
     assert calls["dry_run"] is True
 
 
+def test_main_dry_run_prints_payloads(tmp_path, monkeypatch, capsys):
+    _patch(monkeypatch)
+    assert main_mod.main(["--config", _config(tmp_path), "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "2026-12-08" in out
+    assert "respiration" in out
+
+
 def test_main_days_flag_overrides_config(tmp_path, monkeypatch):
     calls = _patch(monkeypatch)
     assert main_mod.main(["--config", _config(tmp_path), "--days", "3"]) == 0

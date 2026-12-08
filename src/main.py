@@ -46,6 +46,9 @@ def main(argv: list[str] | None = None) -> int:
         f"sync{marker}: written={len(report['written'])} "
         f"skipped={len(report['skipped'])} errors={len(report['errors'])}"
     )
+    if args.dry_run:
+        for date, payload in report["payloads"].items():
+            print(f"  would write {date}: {payload}")
     for err in report["errors"]:
         print(f"  {err['date']}: {err['error']}", file=sys.stderr)
 
