@@ -8,6 +8,16 @@
     "user_id": "YOUR_INTERVALS_ICU_USER_ID",
     "api_key": "YOUR_INTERVALS_ICU_API_KEY"
   },
+  "xiaomi": {
+    "username": "YOUR_XIAOMI_USERNAME",
+    "password": "YOUR_XIAOMI_PASSWORD",
+    "model": "yunmai.scales.ms103",
+    "token": {
+      "userId": "",
+      "passToken": "",
+      "ssecurity": ""
+    }
+  },
   "sync": {
     "days": 7
   }

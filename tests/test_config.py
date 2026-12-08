@@ -57,6 +57,47 @@ def test_top_level_not_object_raises_config_error(tmp_path):
         load_config(str(p))
 
 
+def test_xiaomi_section_is_optional(tmp_path):
+    cfg = load_config(_write(tmp_path, VALID))
+    assert "xiaomi" not in cfg
+
+
+def test_xiaomi_missing_username_raises_config_error(tmp_path):
+    bad = json.loads(json.dumps(VALID))
+    bad["xiaomi"] = {"password": "pw"}
+    with pytest.raises(ConfigError, match="xiaomi.username"):
+        load_config(_write(tmp_path, bad))
+
+
+def test_xiaomi_requires_token_or_password(tmp_path):
+    bad = json.loads(json.dumps(VALID))
+    bad["xiaomi"] = {"username": "u1"}
+    with pytest.raises(ConfigError, match="token|password"):
+        load_config(_write(tmp_path, bad))
+
+
+def test_xiaomi_model_defaults_and_token_ok(tmp_path):
+    data = json.loads(json.dumps(VALID))
+    data["xiaomi"] = {
+        "username": "u1",
+        "token": {"userId": 1, "passToken": "t", "ssecurity": "s"},
+    }
+    cfg = load_config(_write(tmp_path, data))
+    assert cfg["xiaomi"]["model"] == "yunmai.scales.ms103"
+
+
+def test_update_xiaomi_token_persists(tmp_path):
+    from src.config import update_xiaomi_token
+
+    data = json.loads(json.dumps(VALID))
+    data["xiaomi"] = {"username": "u1", "password": "pw"}
+    path = _write(tmp_path, data)
+    update_xiaomi_token(path, {"userId": 9, "passToken": "nt", "ssecurity": "ns"})
+    saved = json.loads(open(path).read())
+    assert saved["xiaomi"]["token"] == {"userId": 9, "passToken": "nt", "ssecurity": "ns"}
+    assert saved["xiaomi"]["password"] == "pw"
+
+
 def test_missing_file_raises_config_error(tmp_path):
     with pytest.raises(ConfigError):
         load_config(str(tmp_path / "nope.json"))

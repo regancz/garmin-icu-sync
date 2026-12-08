@@ -6,8 +6,10 @@ import pytest
 from src.garmin_reader import (
     GarminReader,
     parse_avg_sleeping_hr,
+    parse_body_fat,
     parse_readiness,
     parse_respiration,
+    parse_weight,
 )
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -18,10 +20,11 @@ def _fixture(name):
 
 
 class FakeClient:
-    def __init__(self, respiration=None, readiness=None, sleep=None, error=None):
+    def __init__(self, respiration=None, readiness=None, sleep=None, body=None, error=None):
         self._respiration = respiration
         self._readiness = readiness
         self._sleep = sleep
+        self._body = body
         self._error = error
 
     def _maybe_raise(self):
@@ -39,6 +42,10 @@ class FakeClient:
     def get_sleep_data(self, date):
         self._maybe_raise()
         return self._sleep
+
+    def get_body_composition(self, start, end=None):
+        self._maybe_raise()
+        return self._body
 
 
 def test_parse_respiration_from_fixture():
@@ -79,6 +86,22 @@ def test_parse_avg_sleeping_hr_none_when_missing():
     assert parse_avg_sleeping_hr({"dailySleepDTO": {}}) is None
 
 
+def test_parse_weight_from_fixture_takes_latest_entry():
+    # 同日两条记录取最新（date 最大）：71000g → 71.0 kg
+    assert parse_weight(_fixture("garmin_body_composition.json")) == 71.0
+
+
+def test_parse_body_fat_from_fixture():
+    assert parse_body_fat(_fixture("garmin_body_composition.json")) == 15.5
+
+
+def test_parse_weight_and_body_fat_none_when_no_entries():
+    assert parse_weight({"dateWeightList": []}) is None
+    assert parse_body_fat({"dateWeightList": []}) is None
+    assert parse_weight(None) is None
+    assert parse_body_fat(None) is None
+
+
 def test_parse_handles_none_and_empty():
     for fn in (parse_respiration, parse_readiness, parse_avg_sleeping_hr):
         assert fn(None) is None
@@ -91,20 +114,25 @@ def test_get_day_metrics_maps_all_fields():
         respiration=_fixture("garmin_respiration.json"),
         readiness=[],
         sleep=_fixture("garmin_sleep.json"),
+        body=_fixture("garmin_body_composition.json"),
     ))
     assert reader.get_day_metrics("2026-12-07") == {
         "respiration": 12.5,
         "readiness": None,
         "avgSleepingHR": 51.5,
+        "weight": 71.0,
+        "bodyFat": 15.5,
     }
 
 
 def test_get_day_metrics_missing_data_returns_nones():
-    reader = GarminReader(FakeClient(respiration={}, readiness=[], sleep={}))
+    reader = GarminReader(FakeClient(respiration={}, readiness=[], sleep={}, body={}))
     assert reader.get_day_metrics("2026-12-07") == {
         "respiration": None,
         "readiness": None,
         "avgSleepingHR": None,
+        "weight": None,
+        "bodyFat": None,
     }
 
 

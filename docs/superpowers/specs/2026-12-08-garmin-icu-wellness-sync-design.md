@@ -67,3 +67,11 @@ ICU（Intervals.icu）的 Wellness 已有大部分 Garmin 数据在流入（近 
 
 - garminconnect 对 respiration / readiness 的具体 API 名；不支持时改走 Garmin 原始端点。
 - `avgSleepingHR` 是否可得；不可得则该字段留空，不阻塞发布。
+
+---
+
+## v2 变更（2026-12-08，用户追加需求）
+
+1. **小米秤 → Garmin 体重同步移植**（自 garmin-weight-sync，去 GUI/FIT 生成，改用 garminconnect `add_body_composition`）：`src/xiaomi_client.py`（vendored，带出处）、`src/xiaomi_reader.py`、`src/weight_sync.py`，CLI 开关 `--xiaomi-sync`。按 UTC 时间戳去重（Garmin `timestampGMT` 口径），单条失败不中断，token 自动刷新写回 config。
+2. **Garmin 体重/体脂补写 ICU**（`weight`、`bodyFat`）：即使 ICU 自动流存在也自持保证（实测自动流确实在——ICU 体重值与 Garmin 一致——但机制不受控）。来源统一为 Garmin `get_body_composition`（克→kg）。
+3. 原"非目标：不重写 weight/bodyFat"条款由用户需求显式覆盖；merge 语义 + 同源数值，幂等无冲突。账号信息（Garmin/小米/ICU）一律只在本地 `config.json`，不入仓库。

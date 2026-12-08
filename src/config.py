@@ -41,4 +41,26 @@ def load_config(path: str) -> dict:
     if isinstance(days, bool) or not isinstance(days, int) or days < 1:
         raise ConfigError("配置非法: sync.days 必须是 >= 1 的整数")
     config["sync"] = {"days": days}
+
+    xiaomi = config.get("xiaomi")
+    if xiaomi is not None:
+        if not isinstance(xiaomi, dict):
+            raise ConfigError("配置非法: xiaomi 必须是对象")
+        if not xiaomi.get("username"):
+            raise ConfigError("配置缺少或为空: xiaomi.username")
+        token = xiaomi.get("token") or {}
+        has_token = bool(token.get("userId") and token.get("passToken"))
+        if not has_token and not xiaomi.get("password"):
+            raise ConfigError("配置缺少 xiaomi.token 或 xiaomi.password")
+        xiaomi.setdefault("model", "yunmai.scales.ms103")
+
     return config
+
+
+def update_xiaomi_token(path: str, token: dict) -> None:
+    """把刷新后的 token 写回 config.json（其余字段保持不变）。"""
+    with open(path, encoding="utf-8") as f:
+        config = json.load(f)
+    config.setdefault("xiaomi", {})["token"] = token
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(config, f, indent=2, ensure_ascii=False)

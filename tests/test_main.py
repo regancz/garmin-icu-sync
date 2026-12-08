@@ -119,3 +119,60 @@ def test_main_wiring_sets_is_cn_from_domain(tmp_path, monkeypatch):
     main_mod.main(["--config", _config(tmp_path, domain="COM")])
     assert FakeGarmin.instances[0].is_cn is True
     assert FakeGarmin.instances[1].is_cn is False
+
+
+WEIGHT_OK = {"fetched": 1, "pushed": ["2020-01-02 07:35:04"], "skipped": [], "errors": []}
+
+
+def _patch_weight(monkeypatch, order, report=None):
+    def fake_run_weight_step(config, garmin_client, dry_run=False, config_path=None):
+        order.append("weight")
+        return dict(WEIGHT_OK) if report is None else report
+
+    def fake_run_sync(reader, writer, days, today=None, dry_run=False):
+        order.append("icu")
+        return dict(OK_REPORT)
+
+    monkeypatch.setattr(main_mod, "run_weight_step", fake_run_weight_step)
+    monkeypatch.setattr(main_mod, "run_sync", fake_run_sync)
+
+
+def _config_with_xiaomi(tmp_path):
+    cfg = json.loads(json.dumps(VALID))
+    cfg["xiaomi"] = {"username": "u1", "password": "pw"}
+    p = tmp_path / "config.json"
+    p.write_text(json.dumps(cfg))
+    return str(p)
+
+
+def test_main_xiaomi_sync_runs_weight_step_before_icu(tmp_path, monkeypatch):
+    order = []
+    _patch(monkeypatch)
+    _patch_weight(monkeypatch, order)
+    assert main_mod.main(["--config", _config_with_xiaomi(tmp_path), "--xiaomi-sync"]) == 0
+    assert order == ["weight", "icu"]
+
+
+def test_main_without_xiaomi_flag_skips_weight_step(tmp_path, monkeypatch):
+    order = []
+    _patch(monkeypatch)
+    _patch_weight(monkeypatch, order)
+    assert main_mod.main(["--config", _config_with_xiaomi(tmp_path)]) == 0
+    assert order == ["icu"]
+
+
+def test_main_xiaomi_sync_errors_exit_1(tmp_path, monkeypatch):
+    order = []
+    _patch(monkeypatch)
+    report = dict(WEIGHT_OK, errors=[{"record": "r", "error": "boom"}])
+    _patch_weight(monkeypatch, order, report=report)
+    assert main_mod.main(["--config", _config_with_xiaomi(tmp_path), "--xiaomi-sync"]) == 1
+    assert order == ["weight", "icu"]
+
+
+def test_main_xiaomi_flag_without_config_exits_1(tmp_path, monkeypatch):
+    order = []
+    _patch(monkeypatch)
+    _patch_weight(monkeypatch, order)
+    assert main_mod.main(["--config", _config(tmp_path), "--xiaomi-sync"]) == 1
+    assert order == []

@@ -2,7 +2,7 @@
 
 import requests
 
-TARGET_FIELDS = ("respiration", "readiness", "avgSleepingHR")
+TARGET_FIELDS = ("respiration", "readiness", "avgSleepingHR", "weight", "bodyFat")
 
 ERROR_HINTS = {
     401: "认证失败，检查 intervals_icu.api_key",

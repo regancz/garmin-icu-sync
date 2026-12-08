@@ -60,6 +60,26 @@ def parse_avg_sleeping_hr(raw: dict | None) -> float | None:
     return dto.get("avgHeartRate")
 
 
+def _latest_weight_entry(raw: dict | None) -> dict | None:
+    if not isinstance(raw, dict):
+        return None
+    entries = [e for e in (raw.get("dateWeightList") or []) if isinstance(e, dict)]
+    if not entries:
+        return None
+    return max(entries, key=lambda e: e.get("date") or 0)
+
+
+def parse_weight(raw: dict | None) -> float | None:
+    entry = _latest_weight_entry(raw)
+    grams = entry.get("weight") if entry else None
+    return None if grams is None else round(grams / 1000, 3)
+
+
+def parse_body_fat(raw: dict | None) -> float | None:
+    entry = _latest_weight_entry(raw)
+    return entry.get("bodyFat") if entry else None
+
+
 class GarminReader:
     """从 garminconnect 同型 client 取每日指标并解析成目标字段。"""
 
@@ -67,8 +87,11 @@ class GarminReader:
         self.client = client
 
     def get_day_metrics(self, date: str) -> dict:
+        body = self.client.get_body_composition(date, date)
         return {
             "respiration": parse_respiration(self.client.get_respiration_data(date)),
             "readiness": parse_readiness(self.client.get_training_readiness(date)),
             "avgSleepingHR": parse_avg_sleeping_hr(self.client.get_sleep_data(date)),
+            "weight": parse_weight(body),
+            "bodyFat": parse_body_fat(body),
         }

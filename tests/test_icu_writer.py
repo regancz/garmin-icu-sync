@@ -18,6 +18,14 @@ def test_build_payload_empty_when_all_none():
     assert build_payload(metrics) == {}
 
 
+def test_build_payload_keeps_weight_fields():
+    metrics = {
+        "respiration": None, "readiness": None, "avgSleepingHR": None,
+        "weight": 71.0, "bodyFat": 15.5,
+    }
+    assert build_payload(metrics) == {"weight": 71.0, "bodyFat": 15.5}
+
+
 def test_build_payload_ignores_unexpected_keys():
     metrics = {"respiration": 15.3, "stress": 5, "sleepSecs": 100}
     assert build_payload(metrics) == {"respiration": 15.3}
