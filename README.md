@@ -1,0 +1,63 @@
+# garmin-icu-sync
+
+Garmin → Intervals.icu Wellness 补充同步。把 Garmin 有、而 ICU Wellness 恒空的字段按天补写进去：
+
+| ICU Wellness 字段 | 来源（Garmin） |
+|---|---|
+| `respiration` | 睡眠呼吸率均值（`avgSleepRespirationValue`） |
+| `readiness` | 训练准备度分数 0-100（当天无数据则跳过） |
+| `avgSleepingHR` | 睡眠平均心率（`dailySleepDTO.avgHeartRate`） |
+
+只发目标字段，ICU 端是 merge 语义：`restingHR/hrv/sleepSecs/steps` 等已有数据源覆盖的字段一律不碰。默认回看 7 天（含今天），重复跑幂等。
+
+## 安装
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+```
+
+## 配置
+
+```bash
+cp config.example.json config.json
+```
+
+填入 Garmin 账号（`garmin.email/password/domain`，国内账号 domain 填 `CN`）与 Intervals.icu 凭据（设置 → 开发者设置里的 `user_id` 和 `api_key`）。`config.json` 已 gitignore，不会入库。
+
+## 用法
+
+```bash
+# 试跑：只取数不写入
+.venv/bin/python -m src.main --dry-run
+
+# 同步最近 7 天（默认，天数可在 config 的 sync.days 配）
+.venv/bin/python -m src.main
+
+# 指定回看天数 / 配置文件
+.venv/bin/python -m src.main --days 3 --config config.json
+```
+
+退出码：0 成功；1 配置错误、Garmin 登录失败或任一天处理失败（失败明细打 stderr）。
+
+## 定时（crontab）
+
+```bash
+crontab -e
+```
+
+追加一行（每天 09:30，日志在 `data/cron.log`）：
+
+```
+30 9 * * * cd /Users/charles/Project/Android/github/garmin-icu-sync && .venv/bin/python -m src.main --config config.json >> data/cron.log 2>&1
+```
+
+## 开发
+
+pytest 全 mock，不打真实网络：
+
+```bash
+.venv/bin/python -m pytest -v
+```
+
+设计文档见 `docs/superpowers/specs/`，实现计划见 `docs/superpowers/plans/`。
