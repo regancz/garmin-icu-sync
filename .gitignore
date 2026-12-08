@@ -1,0 +1,6 @@
+.venv/
+config.json
+data/
+__pycache__/
+*.pyc
+.superpowers/

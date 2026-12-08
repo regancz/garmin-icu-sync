@@ -1,0 +1,15 @@
+{
+  "avgOvernightHrv": 45.0,
+  "restingHeartRate": 54,
+  "dailySleepDTO": {
+    "calendarDate": "2026-12-07",
+    "sleepTimeSeconds": 13380,
+    "deepSleepSeconds": 3360,
+    "lightSleepSeconds": 7620,
+    "remSleepSeconds": 2400,
+    "awakeSleepSeconds": 120,
+    "avgHeartRate": 59.0,
+    "averageRespirationValue": 15.0,
+    "avgSleepStress": 18.0
+  }
+}
