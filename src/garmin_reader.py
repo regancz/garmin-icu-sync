@@ -1,10 +1,37 @@
 """Garmin 每日指标读取与解析。"""
 
+import datetime
+
 
 def parse_respiration(raw: dict | None) -> float | None:
     if not isinstance(raw, dict):
         return None
     return raw.get("avgSleepRespirationValue")
+
+
+def _parse_ts(value) -> datetime.datetime | None:
+    """ISO 时间解析；带偏移转 UTC 去时区，无偏移按 UTC（Garmin timestamp 为 GMT）。"""
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        dt = datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if dt.tzinfo is not None:
+        dt = dt.astimezone(datetime.timezone.utc).replace(tzinfo=None)
+    return dt
+
+
+def _snapshot_ts(snapshot: dict) -> str:
+    return snapshot.get("timestamp") or snapshot.get("timestampLocal") or ""
+
+
+def _more_recent(a: dict, b: dict) -> bool:
+    va, vb = _snapshot_ts(a), _snapshot_ts(b)
+    da, db = _parse_ts(va), _parse_ts(vb)
+    if da is not None and db is not None:
+        return da > db
+    return va > vb
 
 
 def parse_readiness(raw: list | dict | None) -> int | None:
@@ -16,7 +43,10 @@ def parse_readiness(raw: list | dict | None) -> int | None:
         return None
     if not snapshots:
         return None
-    latest = max(snapshots, key=lambda s: s.get("timestamp") or s.get("timestampLocal") or "")
+    latest = snapshots[0]
+    for snapshot in snapshots[1:]:
+        if _more_recent(snapshot, latest):
+            latest = snapshot
     score = latest.get("score")
     return None if score is None else int(score)
 

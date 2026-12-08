@@ -5,7 +5,7 @@ from src.sync import run_sync
 TODAY = datetime.date(2026, 12, 8)
 
 EMPTY = {"respiration": None, "readiness": None, "avgSleepingHR": None}
-DATA = {"respiration": 15.0, "readiness": None, "avgSleepingHR": 59.0}
+DATA = {"respiration": 12.5, "readiness": None, "avgSleepingHR": 51.5}
 
 
 class FakeReader:
@@ -46,9 +46,9 @@ def test_writes_days_with_data_and_skips_empty():
 
 
 def test_payloads_contain_only_target_fields():
-    dirty = {"respiration": 15.0, "readiness": None, "avgSleepingHR": None, "stress": 1, "sleepSecs": 99}
+    dirty = {"respiration": 12.5, "readiness": None, "avgSleepingHR": None, "stress": 1, "sleepSecs": 99}
     report = run_sync(FakeReader({"2026-12-08": dirty}), FakeWriter(), days=1, today=TODAY)
-    assert report["payloads"]["2026-12-08"] == {"respiration": 15.0}
+    assert report["payloads"]["2026-12-08"] == {"respiration": 12.5}
 
 
 def test_dry_run_does_not_call_writer():
@@ -57,7 +57,7 @@ def test_dry_run_does_not_call_writer():
     report = run_sync(reader, writer, days=1, today=TODAY, dry_run=True)
     assert writer.calls == []
     assert report["written"] == []
-    assert report["payloads"]["2026-12-08"] == {"respiration": 15.0, "avgSleepingHR": 59.0}
+    assert report["payloads"]["2026-12-08"] == {"respiration": 12.5, "avgSleepingHR": 51.5}
 
 
 def test_reader_error_recorded_and_sync_continues():

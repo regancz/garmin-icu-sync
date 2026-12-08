@@ -1,8 +1,8 @@
 {
-  "calendarDate": "2026-12-07",
-  "avgSleepRespirationValue": 15.0,
-  "avgWakingRespirationValue": 17.0,
-  "avgTomorrowSleepRespirationValue": 16.0,
-  "lowestRespirationValue": 8.0,
-  "highestRespirationValue": 24.0
+  "calendarDate": "2020-01-02",
+  "avgSleepRespirationValue": 12.5,
+  "avgWakingRespirationValue": 14.0,
+  "avgTomorrowSleepRespirationValue": 13.0,
+  "lowestRespirationValue": 7.5,
+  "highestRespirationValue": 21.0
 }

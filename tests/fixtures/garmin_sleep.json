@@ -1,15 +1,15 @@
 {
-  "avgOvernightHrv": 45.0,
-  "restingHeartRate": 54,
+  "avgOvernightHrv": 33.0,
+  "restingHeartRate": 48,
   "dailySleepDTO": {
-    "calendarDate": "2026-12-07",
-    "sleepTimeSeconds": 13380,
-    "deepSleepSeconds": 3360,
-    "lightSleepSeconds": 7620,
-    "remSleepSeconds": 2400,
-    "awakeSleepSeconds": 120,
-    "avgHeartRate": 59.0,
-    "averageRespirationValue": 15.0,
-    "avgSleepStress": 18.0
+    "calendarDate": "2020-01-02",
+    "sleepTimeSeconds": 25200,
+    "deepSleepSeconds": 5400,
+    "lightSleepSeconds": 14400,
+    "remSleepSeconds": 4800,
+    "awakeSleepSeconds": 600,
+    "avgHeartRate": 51.5,
+    "averageRespirationValue": 12.5,
+    "avgSleepStress": 22.0
   }
 }

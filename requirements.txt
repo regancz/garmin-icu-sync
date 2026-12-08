@@ -1,3 +1,3 @@
-requests
-garminconnect
-pytest
+requests==2.34.2
+garminconnect==0.3.22
+pytest==9.2.0

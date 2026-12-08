@@ -15,7 +15,7 @@ OK_REPORT = {
     "written": ["2026-12-08"],
     "skipped": [],
     "errors": [],
-    "payloads": {"2026-12-08": {"respiration": 15.0}},
+    "payloads": {"2026-12-08": {"respiration": 12.5}},
 }
 
 

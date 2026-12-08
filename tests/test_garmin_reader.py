@@ -42,11 +42,11 @@ class FakeClient:
 
 
 def test_parse_respiration_from_fixture():
-    assert parse_respiration(_fixture("garmin_respiration.json")) == 15.0
+    assert parse_respiration(_fixture("garmin_respiration.json")) == 12.5
 
 
 def test_parse_readiness_from_fixture_returns_none():
-    # 该账号 30 天实测无 readiness 数据，fixture 即真实形态 []
+    # 探测时该账号无 readiness 数据；[] 即真实形态（无个人数据）
     assert parse_readiness(_fixture("garmin_readiness.json")) is None
 
 
@@ -58,12 +58,21 @@ def test_parse_readiness_picks_latest_snapshot():
     assert parse_readiness(raw) == 62
 
 
+def test_parse_readiness_compares_timestamps_as_datetimes():
+    # 字符串比较会误取 "T10" 的 62；按时间解析（无偏移按 UTC）10:00+08=02:00Z 早于 09:00Z → 55
+    raw = [
+        {"timestamp": "2026-12-07T10:00:00+08:00", "score": 62},
+        {"timestamp": "2026-12-07T09:00:00", "score": 55},
+    ]
+    assert parse_readiness(raw) == 55
+
+
 def test_parse_readiness_accepts_single_dict():
     assert parse_readiness({"score": 70}) == 70
 
 
 def test_parse_avg_sleeping_hr_from_fixture():
-    assert parse_avg_sleeping_hr(_fixture("garmin_sleep.json")) == 59.0
+    assert parse_avg_sleeping_hr(_fixture("garmin_sleep.json")) == 51.5
 
 
 def test_parse_avg_sleeping_hr_none_when_missing():
@@ -84,9 +93,9 @@ def test_get_day_metrics_maps_all_fields():
         sleep=_fixture("garmin_sleep.json"),
     ))
     assert reader.get_day_metrics("2026-12-07") == {
-        "respiration": 15.0,
+        "respiration": 12.5,
         "readiness": None,
-        "avgSleepingHR": 59.0,
+        "avgSleepingHR": 51.5,
     }
 
 

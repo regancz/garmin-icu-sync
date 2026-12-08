@@ -75,3 +75,41 @@ def test_put_day_raises_icu_error_on_network_error():
     session = FakeSession(error=OSError("connection reset"))
     with pytest.raises(IcuError):
         _writer(session).put_day("2026-12-08", {"readiness": 62})
+
+
+class FakeRawResponse:
+    """json() 不可用、只有裸文本的响应（如网关 HTML 错误页）。"""
+
+    def __init__(self, status_code, text):
+        self.status_code = status_code
+        self.text = text
+
+    def json(self):
+        raise ValueError("Expecting value")
+
+
+def test_put_day_error_includes_status_and_body_for_non_json():
+    session = FakeSession(response=FakeRawResponse(500, "Internal Server Error"))
+    with pytest.raises(IcuError) as exc:
+        _writer(session).put_day("2026-12-08", {"readiness": 62})
+    assert "500" in str(exc.value)
+    assert "Internal Server Error" in str(exc.value)
+
+
+def test_put_day_auth_error_hint_by_status_code():
+    session = FakeSession(response=FakeResponse(401, {"error": "unauthorized"}))
+    with pytest.raises(IcuError) as exc:
+        _writer(session).put_day("2026-12-08", {"readiness": 62})
+    assert "api_key" in str(exc.value)
+
+
+def test_put_day_rate_limit_hint_by_status_code():
+    session = FakeSession(response=FakeResponse(429, {"error": "slow down"}))
+    with pytest.raises(IcuError) as exc:
+        _writer(session).put_day("2026-12-08", {"readiness": 62})
+    assert "限流" in str(exc.value)
+
+
+def test_put_day_success_with_empty_body_returns_dict():
+    session = FakeSession(response=FakeRawResponse(200, ""))
+    assert _writer(session).put_day("2026-12-08", {"readiness": 62}) == {}

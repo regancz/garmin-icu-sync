@@ -4,9 +4,34 @@ import requests
 
 TARGET_FIELDS = ("respiration", "readiness", "avgSleepingHR")
 
+ERROR_HINTS = {
+    401: "认证失败，检查 intervals_icu.api_key",
+    403: "无权限，检查 intervals_icu.api_key",
+    404: "资源不存在，检查 intervals_icu.user_id",
+    429: "请求限流，稍后重试",
+}
+
 
 class IcuError(Exception):
     """ICU 写入失败。"""
+
+
+def _describe_body(response) -> str:
+    try:
+        data = response.json()
+    except Exception:
+        data = None
+    if isinstance(data, dict):
+        return str(data.get("error") or data.get("message") or data)
+    return getattr(response, "text", "") or str(data)
+
+
+def _safe_json(response) -> dict:
+    try:
+        data = response.json()
+    except Exception:
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
 def build_payload(metrics: dict) -> dict:
@@ -35,7 +60,11 @@ class IcuWriter:
                 url, json=body, auth=("API_KEY", self.api_key), timeout=30
             )
         except Exception as e:
-            raise IcuError(f"写入 {date} 失败: {e}") from e
+            raise IcuError(f"写入 {date} 网络失败: {e}") from e
         if response.status_code >= 400:
-            raise IcuError(f"写入 {date} 失败 HTTP {response.status_code}: {response.json()}")
-        return response.json()
+            hint = ERROR_HINTS.get(response.status_code)
+            suffix = f"（{hint}）" if hint else ""
+            raise IcuError(
+                f"写入 {date} 失败 HTTP {response.status_code}: {_describe_body(response)}{suffix}"
+            )
+        return _safe_json(response)
