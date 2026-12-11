@@ -1,0 +1,73 @@
+name: daily-sync
+
+on:
+  schedule:
+    - cron: "30 1 * * *"  # UTC 01:30 ＝ 北京 09:30
+  workflow_dispatch:
+    inputs:
+      days:
+        description: 回看天数（留空默认 7）
+        default: ""
+      dry_run:
+        description: 试跑不写入
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements.txt
+
+      - name: 还原 config.json
+        env:
+          CONFIG_JSON: ${{ secrets.CONFIG_JSON }}
+        run: printf '%s' "$CONFIG_JSON" > config.json
+
+      - name: 恢复登录态
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            data/garmin_tokens
+            data/xiaomi_token.json
+          key: login-state-${{ github.run_id }}
+          restore-keys: |
+            login-state-
+
+      - name: 注入小米 token
+        run: |
+          mkdir -p data
+          if [ -s data/xiaomi_token.json ]; then
+            jq --slurpfile t data/xiaomi_token.json '.xiaomi.token = $t[0]' config.json > config.tmp && mv config.tmp config.json
+          fi
+
+      - name: 同步
+        env:
+          GARMINTOKENS: data/garmin_tokens
+        run: |
+          mkdir -p data
+          ARGS=(--config config.json --xiaomi-sync)
+          [ -n "${{ inputs.days }}" ] && ARGS+=(--days "${{ inputs.days }}")
+          [ "${{ inputs.dry_run }}" = "true" ] && ARGS+=(--dry-run)
+          python -m src.main "${ARGS[@]}"
+
+      - name: 回存小米 token
+        if: always()
+        run: jq '.xiaomi.token' config.json > data/xiaomi_token.json
+
+      - name: 保存登录态
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            data/garmin_tokens
+            data/xiaomi_token.json
+          key: login-state-${{ github.run_id }}
