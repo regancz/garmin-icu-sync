@@ -46,19 +46,24 @@ cp config.example.json config.json
 
 退出码：0 成功；1 配置错误、Garmin 登录失败或任一天处理失败（失败明细打 stderr）。
 
-## 定时（crontab）
+## 定时（GitHub Actions）
+
+`.github/workflows/daily-sync.yml` 每日 09:30 北京时间（cron `30 1 * * *` UTC）自动跑全链路 `--xiaomi-sync`。GitHub schedule 触发有 10～30 分钟抖动，对按天幂等同步无影响。登录态（Garmin tokenstore + 小米 token）经 `actions/cache` 跨 run 复用，失效自动回退密码登录。
+
+**一次性配置**：repo Settings → Secrets and variables → Actions 新建 `CONFIG_JSON`，值为整份 `config.json` 内容：
 
 ```bash
-crontab -e
+gh secret set CONFIG_JSON < config.json
 ```
 
-追加一行（每天 09:30，日志在 `data/cron.log`）：
+**手动触发**：Actions 页 `daily-sync` → Run workflow，`days` 填补跑天数（如 30），勾 `dry_run` 试跑不写入。日志看 run 输出（失败会红灯并邮件通知）。
 
-```
-30 9 * * * cd /Users/charles/Project/Android/github/garmin-icu-sync && mkdir -p data && .venv/bin/python -m src.main --config config.json --xiaomi-sync >> data/cron.log 2>&1
-```
+注意两点：
 
-注意 `mkdir -p data` 不能省：shell 重定向在命令执行前打开 `data/cron.log`，目录不存在时整条命令直接失败、同步根本不会启动。
+- **小米 token 失效无自动兜底**（只实现了 token 登录）：run 红灯且 stderr 有 xiaomi 登录失败时，重取 token 更新 `CONFIG_JSON` secret 即恢复。
+- **public 仓库 60 天无 commit 活动会被 GitHub 自动停用 scheduled workflow**：收到停用邮件后到 Actions 页重新启用，再手动 dispatch 传大 `days` 补跑即可（Garmin 侧数据都在，补得回来）。
+
+本机 crontab 的旧定时行已弃用，应从 `crontab -e` 中删除。
 
 ## 开发
 
