@@ -1,13 +1,16 @@
 """CLI 入口与模块装配。"""
 
 import argparse
+import datetime
 import sys
 
 from garminconnect import Garmin
 
-from src.config import ConfigError, load_config
+from src.config import ConfigError, load_config, update_igp_token
 from src.garmin_reader import GarminReader
 from src.icu_writer import IcuWriter
+from src.igp_sync import run_igp_sync
+from src.igp_writer import IgpWriter
 from src.sync import run_sync
 from src.weight_sync import run_weight_step
 
@@ -18,6 +21,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--days", type=int, default=None, help="回看天数（覆盖配置）")
     parser.add_argument("--dry-run", action="store_true", help="只取数不写入")
     parser.add_argument("--xiaomi-sync", action="store_true", help="先跑小米秤 → Garmin 体重同步")
+    parser.add_argument(
+        "--igp-sync",
+        action="store_true",
+        help="补传 Garmin 活动到 iGPSPORT（按 iGPSPORT 已有记录找断档）",
+    )
+    parser.add_argument("--igp-after", default=None, help="iGPSPORT 补缺回看起点 YYYY-MM-DD（覆盖配置）")
+    parser.add_argument("--igp-limit", type=int, default=None, help="iGPSPORT 单次最多补传条数（覆盖配置）")
     args = parser.parse_args(argv)
 
     if args.days is not None and args.days < 1:
@@ -33,6 +43,25 @@ def main(argv: list[str] | None = None) -> int:
     if args.xiaomi_sync and "xiaomi" not in config:
         print("配置缺少 xiaomi 段，无法执行 --xiaomi-sync", file=sys.stderr)
         return 1
+
+    igp_after = None
+    igp_limit = 20
+    if args.igp_sync:
+        if "igpsport" not in config:
+            print("配置缺少 igpsport 段，无法执行 --igp-sync", file=sys.stderr)
+            return 1
+        raw_after = args.igp_after or config["igpsport"].get("after")
+        if raw_after:
+            try:
+                igp_after = datetime.date.fromisoformat(raw_after)
+            except (TypeError, ValueError):
+                print(f"iGPSPORT 回看起点格式错误（应为 YYYY-MM-DD）: {raw_after}", file=sys.stderr)
+                return 1
+        raw_limit = args.igp_limit if args.igp_limit is not None else config["igpsport"].get("limit", 20)
+        if isinstance(raw_limit, bool) or not isinstance(raw_limit, int) or raw_limit < 1:
+            print("iGPSPORT 单次条数必须是 >= 1 的整数", file=sys.stderr)
+            return 1
+        igp_limit = raw_limit
 
     days = args.days if args.days is not None else config["sync"]["days"]
 
@@ -75,7 +104,36 @@ def main(argv: list[str] | None = None) -> int:
     for err in report["errors"]:
         print(f"  {err['date']}: {err['error']}", file=sys.stderr)
 
-    return 1 if (report["errors"] or weight_errors) else 0
+    igp_errors = False
+    if args.igp_sync:
+        section = config["igpsport"]
+        try:
+            igp_writer = IgpWriter(
+                section.get("username", ""),
+                section.get("password", ""),
+                access_token=section.get("access_token"),
+            )
+        except Exception as e:
+            print(f"iGPSPORT 登录失败: {e}", file=sys.stderr)
+            return 1
+        if igp_writer.access_token != section.get("access_token"):
+            update_igp_token(args.config, igp_writer.access_token)
+        ireport = run_igp_sync(
+            client, igp_writer, after=igp_after, limit=igp_limit, dry_run=args.dry_run
+        )
+        print(
+            f"igp{marker}: uploaded={len(ireport['uploaded'])} skipped={len(ireport['skipped'])} "
+            f"errors={len(ireport['errors'])} gap_days={len(ireport['gap_days'])} "
+            f"remaining={ireport['remaining']}"
+        )
+        if args.dry_run:
+            for activity_id in ireport["processed"]:
+                print(f"  would upload {activity_id}")
+        for err in ireport["errors"]:
+            print(f"  {err['activity']}: {err['error']}", file=sys.stderr)
+        igp_errors = bool(ireport["errors"])
+
+    return 1 if (report["errors"] or weight_errors or igp_errors) else 0
 
 
 if __name__ == "__main__":

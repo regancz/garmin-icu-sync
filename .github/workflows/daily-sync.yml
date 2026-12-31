@@ -54,7 +54,7 @@ jobs:
           GARMINTOKENS: data/garmin_tokens
         run: |
           mkdir -p data
-          ARGS=(--config config.json --xiaomi-sync)
+          ARGS=(--config config.json --xiaomi-sync --igp-sync)
           [ -n "${{ inputs.days }}" ] && ARGS+=(--days "${{ inputs.days }}")
           [ "${{ inputs.dry_run }}" = "true" ] && ARGS+=(--dry-run)
           python -m src.main "${ARGS[@]}"

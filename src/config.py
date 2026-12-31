@@ -54,6 +54,14 @@ def load_config(path: str) -> dict:
             raise ConfigError("配置缺少 xiaomi.token 或 xiaomi.password")
         xiaomi.setdefault("model", "yunmai.scales.ms103")
 
+    igpsport = config.get("igpsport")
+    if igpsport is not None:
+        if not isinstance(igpsport, dict):
+            raise ConfigError("配置非法: igpsport 必须是对象")
+        has_token = bool(igpsport.get("access_token"))
+        if not has_token and not (igpsport.get("username") and igpsport.get("password")):
+            raise ConfigError("配置缺少 igpsport.username/password 或 igpsport.access_token")
+
     return config
 
 
@@ -62,5 +70,14 @@ def update_xiaomi_token(path: str, token: dict) -> None:
     with open(path, encoding="utf-8") as f:
         config = json.load(f)
     config.setdefault("xiaomi", {})["token"] = token
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(config, f, indent=2, ensure_ascii=False)
+
+
+def update_igp_token(path: str, token: str) -> None:
+    """把刷新后的 iGPSPORT token 写回 config.json（其余字段保持不变）。"""
+    with open(path, encoding="utf-8") as f:
+        config = json.load(f)
+    config.setdefault("igpsport", {})["access_token"] = token
     with open(path, "w", encoding="utf-8") as f:
         json.dump(config, f, indent=2, ensure_ascii=False)

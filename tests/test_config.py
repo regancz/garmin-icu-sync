@@ -115,3 +115,34 @@ def test_missing_garmin_email_raises_config_error(tmp_path):
     del bad["garmin"]["email"]
     with pytest.raises(ConfigError, match="email"):
         load_config(_write(tmp_path, bad))
+
+
+def test_igpsport_section_is_optional(tmp_path):
+    cfg = load_config(_write(tmp_path, VALID))
+    assert "igpsport" not in cfg
+
+
+def test_igpsport_requires_credentials_or_token(tmp_path):
+    bad = json.loads(json.dumps(VALID))
+    bad["igpsport"] = {"username": "u1"}
+    with pytest.raises(ConfigError, match="igpsport"):
+        load_config(_write(tmp_path, bad))
+
+
+def test_igpsport_token_only_is_enough(tmp_path):
+    data = json.loads(json.dumps(VALID))
+    data["igpsport"] = {"access_token": "tok"}
+    cfg = load_config(_write(tmp_path, data))
+    assert cfg["igpsport"]["access_token"] == "tok"
+
+
+def test_update_igp_token_persists(tmp_path):
+    from src.config import update_igp_token
+
+    data = json.loads(json.dumps(VALID))
+    data["igpsport"] = {"username": "u1", "password": "pw"}
+    path = _write(tmp_path, data)
+    update_igp_token(path, "fresh")
+    saved = json.loads(open(path).read())
+    assert saved["igpsport"]["access_token"] == "fresh"
+    assert saved["igpsport"]["password"] == "pw"

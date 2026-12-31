@@ -1,3 +1,4 @@
+import datetime
 import json
 
 import pytest
@@ -176,3 +177,83 @@ def test_main_xiaomi_flag_without_config_exits_1(tmp_path, monkeypatch):
     _patch_weight(monkeypatch, order)
     assert main_mod.main(["--config", _config(tmp_path), "--xiaomi-sync"]) == 1
     assert order == []
+
+
+IGP_OK = {
+    "processed": ["1"],
+    "uploaded": ["1"],
+    "skipped": [],
+    "errors": [],
+    "gap_days": ["2026-12-29"],
+    "remaining": 0,
+    "igp_total": 10,
+    "garmin_total": 1,
+}
+
+
+class FakeIgpWriter:
+    def __init__(self, username, password, access_token=None, session=None):
+        self.username = username
+        self.password = password
+        self.access_token = access_token or "tok"
+
+
+def _config_with_igpsport(tmp_path, **extra):
+    cfg = json.loads(json.dumps(VALID))
+    cfg["igpsport"] = {"username": "u1", "password": "pw", **extra}
+    p = tmp_path / "config.json"
+    p.write_text(json.dumps(cfg))
+    return str(p)
+
+
+def _patch_igp(monkeypatch, report=None):
+    calls = {}
+
+    def fake_run_igp_sync(client, writer, after=None, limit=20, dry_run=False):
+        calls.update({"after": after, "limit": limit, "dry_run": dry_run})
+        return dict(IGP_OK) if report is None else report
+
+    monkeypatch.setattr(main_mod, "IgpWriter", FakeIgpWriter)
+    monkeypatch.setattr(main_mod, "run_igp_sync", fake_run_igp_sync)
+    return calls
+
+
+def test_main_igp_flag_without_config_exits_1(tmp_path, monkeypatch, capsys):
+    _patch(monkeypatch)
+    _patch_igp(monkeypatch)
+    assert main_mod.main(["--config", _config(tmp_path), "--igp-sync"]) == 1
+    assert "igpsport" in capsys.readouterr().err
+
+
+def test_main_igp_sync_uses_config_after_and_limit(tmp_path, monkeypatch):
+    _patch(monkeypatch)
+    calls = _patch_igp(monkeypatch)
+    cfg = _config_with_igpsport(tmp_path, after="2026-07-01", limit=5)
+    assert main_mod.main(["--config", cfg, "--igp-sync"]) == 0
+    assert calls["after"] == datetime.date(2026, 7, 1)
+    assert calls["limit"] == 5
+
+
+def test_main_igp_flags_override_config(tmp_path, monkeypatch):
+    _patch(monkeypatch)
+    calls = _patch_igp(monkeypatch)
+    cfg = _config_with_igpsport(tmp_path, after="2026-07-01", limit=5)
+    argv = ["--config", cfg, "--igp-sync", "--igp-after", "2026-08-01", "--igp-limit", "2"]
+    assert main_mod.main(argv) == 0
+    assert calls["after"] == datetime.date(2026, 8, 1)
+    assert calls["limit"] == 2
+
+
+def test_main_igp_sync_rejects_bad_after(tmp_path, monkeypatch, capsys):
+    _patch(monkeypatch)
+    _patch_igp(monkeypatch)
+    argv = ["--config", _config_with_igpsport(tmp_path), "--igp-sync", "--igp-after", "2026/07/01"]
+    assert main_mod.main(argv) == 1
+    assert "YYYY-MM-DD" in capsys.readouterr().err
+
+
+def test_main_igp_sync_errors_exit_1(tmp_path, monkeypatch):
+    _patch(monkeypatch)
+    report = dict(IGP_OK, uploaded=[], errors=[{"activity": "1", "error": "boom"}])
+    _patch_igp(monkeypatch, report=report)
+    assert main_mod.main(["--config", _config_with_igpsport(tmp_path), "--igp-sync"]) == 1

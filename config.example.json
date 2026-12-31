@@ -18,6 +18,13 @@
       "ssecurity": ""
     }
   },
+  "igpsport": {
+    "username": "YOUR_IGPSPORT_USERNAME",
+    "password": "YOUR_IGPSPORT_PASSWORD",
+    "access_token": "",
+    "after": "",
+    "limit": 20
+  },
   "sync": {
     "days": 7
   }
