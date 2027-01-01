@@ -146,3 +146,49 @@ def test_update_igp_token_persists(tmp_path):
     saved = json.loads(open(path).read())
     assert saved["igpsport"]["access_token"] == "fresh"
     assert saved["igpsport"]["password"] == "pw"
+
+
+def test_strava_section_is_optional(tmp_path):
+    cfg = load_config(_write(tmp_path, VALID))
+    assert "strava" not in cfg
+
+
+def test_strava_requires_cookie(tmp_path):
+    bad = json.loads(json.dumps(VALID))
+    bad["strava"] = {}
+    with pytest.raises(ConfigError, match="strava.cookie"):
+        load_config(_write(tmp_path, bad))
+
+
+def test_mywhoosh_defaults_filled(tmp_path):
+    data = json.loads(json.dumps(VALID))
+    data["strava"] = {"cookie": "ck"}
+    data["mywhoosh"] = {}
+    cfg = load_config(_write(tmp_path, data))
+    assert cfg["mywhoosh"] == {"keywords": ["mywhoosh"], "days": 7, "limit": 20}
+
+
+def test_mywhoosh_rejects_bad_days(tmp_path):
+    data = json.loads(json.dumps(VALID))
+    data["mywhoosh"] = {"days": 0}
+    with pytest.raises(ConfigError, match="mywhoosh.days"):
+        load_config(_write(tmp_path, data))
+
+
+def test_mywhoosh_rejects_bad_keywords(tmp_path):
+    data = json.loads(json.dumps(VALID))
+    data["mywhoosh"] = {"keywords": []}
+    with pytest.raises(ConfigError, match="mywhoosh.keywords"):
+        load_config(_write(tmp_path, data))
+
+
+def test_update_strava_cookie_persists(tmp_path):
+    from src.config import update_strava_cookie
+
+    data = json.loads(json.dumps(VALID))
+    data["strava"] = {"cookie": "old"}
+    path = _write(tmp_path, data)
+    update_strava_cookie(path, "rotated")
+    saved = json.loads(open(path).read())
+    assert saved["strava"]["cookie"] == "rotated"
+    assert saved["garmin"] == VALID["garmin"]

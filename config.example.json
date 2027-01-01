@@ -25,6 +25,14 @@
     "after": "",
     "limit": 20
   },
+  "strava": {
+    "cookie": "YOUR_STRAVA4_SESSION_COOKIE"
+  },
+  "mywhoosh": {
+    "keywords": ["mywhoosh"],
+    "days": 7,
+    "limit": 20
+  },
   "sync": {
     "days": 7
   }

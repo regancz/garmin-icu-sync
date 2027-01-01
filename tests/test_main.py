@@ -257,3 +257,93 @@ def test_main_igp_sync_errors_exit_1(tmp_path, monkeypatch):
     report = dict(IGP_OK, uploaded=[], errors=[{"activity": "1", "error": "boom"}])
     _patch_igp(monkeypatch, report=report)
     assert main_mod.main(["--config", _config_with_igpsport(tmp_path), "--igp-sync"]) == 1
+
+
+MW_OK = {
+    "processed": ["1"],
+    "uploaded": ["1"],
+    "skipped": [],
+    "errors": [],
+    "renamed": ["1"],
+    "candidates": ["1"],
+    "remaining": 0,
+}
+
+
+class FakeStravaWeb:
+    instances = []
+
+    def __init__(self, cookie):
+        self.cookie = cookie
+        FakeStravaWeb.instances.append(self)
+
+
+def _config_with_strava(tmp_path, **mywhoosh):
+    cfg = json.loads(json.dumps(VALID))
+    cfg["strava"] = {"cookie": "ck"}
+    if mywhoosh:
+        cfg["mywhoosh"] = mywhoosh
+    p = tmp_path / "config.json"
+    p.write_text(json.dumps(cfg))
+    return str(p)
+
+
+def _patch_mywhoosh(monkeypatch, report=None, rotate_cookie=None):
+    calls = {}
+
+    def fake_run(strava, client, days=7, limit=20, dry_run=False, keywords=None, **kwargs):
+        calls.update({"days": days, "limit": limit, "dry_run": dry_run, "keywords": keywords})
+        if rotate_cookie:
+            strava.cookie = rotate_cookie
+        return dict(MW_OK) if report is None else report
+
+    monkeypatch.setattr(main_mod, "StravaWeb", FakeStravaWeb)
+    monkeypatch.setattr(main_mod, "run_mywhoosh_sync", fake_run)
+    return calls
+
+
+def test_main_mywhoosh_flag_without_config_exits_1(tmp_path, monkeypatch, capsys):
+    _patch(monkeypatch)
+    _patch_mywhoosh(monkeypatch)
+    assert main_mod.main(["--config", _config(tmp_path), "--mywhoosh-sync"]) == 1
+    assert "strava" in capsys.readouterr().err
+
+
+def test_main_mywhoosh_sync_uses_config_defaults(tmp_path, monkeypatch):
+    _patch(monkeypatch)
+    calls = _patch_mywhoosh(monkeypatch)
+    assert main_mod.main(["--config", _config_with_strava(tmp_path), "--mywhoosh-sync"]) == 0
+    assert calls == {"days": 7, "limit": 20, "dry_run": False, "keywords": None}
+
+
+def test_main_mywhoosh_flags_override_config(tmp_path, monkeypatch):
+    _patch(monkeypatch)
+    calls = _patch_mywhoosh(monkeypatch)
+    cfg = _config_with_strava(tmp_path, days=30, limit=5, keywords=["mywhoosh"])
+    argv = ["--config", cfg, "--mywhoosh-sync", "--mywhoosh-days", "3", "--dry-run"]
+    assert main_mod.main(argv) == 0
+    assert calls == {"days": 3, "limit": 5, "dry_run": True, "keywords": ["mywhoosh"]}
+
+
+def test_main_mywhoosh_sync_errors_exit_1(tmp_path, monkeypatch):
+    _patch(monkeypatch)
+    report = dict(MW_OK, uploaded=[], errors=[{"activity": "1", "error": "boom"}])
+    _patch_mywhoosh(monkeypatch, report=report)
+    assert main_mod.main(["--config", _config_with_strava(tmp_path), "--mywhoosh-sync"]) == 1
+
+
+def test_main_mywhoosh_dry_run_prints_would_import(tmp_path, monkeypatch, capsys):
+    _patch(monkeypatch)
+    _patch_mywhoosh(monkeypatch)
+    assert main_mod.main(["--config", _config_with_strava(tmp_path), "--mywhoosh-sync", "--dry-run"]) == 0
+    assert "would import 1" in capsys.readouterr().out
+
+
+def test_main_mywhoosh_persists_rotated_cookie(tmp_path, monkeypatch):
+    import json as _json
+
+    _patch(monkeypatch)
+    _patch_mywhoosh(monkeypatch, rotate_cookie="rotated")
+    cfg = _config_with_strava(tmp_path)
+    assert main_mod.main(["--config", cfg, "--mywhoosh-sync"]) == 0
+    assert _json.loads(open(cfg).read())["strava"]["cookie"] == "rotated"

@@ -62,6 +62,29 @@ def load_config(path: str) -> dict:
         if not has_token and not (igpsport.get("username") and igpsport.get("password")):
             raise ConfigError("配置缺少 igpsport.username/password 或 igpsport.access_token")
 
+    strava = config.get("strava")
+    if strava is not None:
+        if not isinstance(strava, dict):
+            raise ConfigError("配置非法: strava 必须是对象")
+        if not strava.get("cookie"):
+            raise ConfigError("配置缺少或为空: strava.cookie")
+
+    mywhoosh = config.get("mywhoosh")
+    if mywhoosh is not None:
+        if not isinstance(mywhoosh, dict):
+            raise ConfigError("配置非法: mywhoosh 必须是对象")
+        keywords = mywhoosh.get("keywords", ["mywhoosh"])
+        if not isinstance(keywords, list) or not keywords or not all(
+            isinstance(keyword, str) and keyword for keyword in keywords
+        ):
+            raise ConfigError("配置非法: mywhoosh.keywords 必须是非空字符串数组")
+        mywhoosh["keywords"] = keywords
+        for key, default in (("days", 7), ("limit", 20)):
+            value = mywhoosh.get(key, default)
+            if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                raise ConfigError(f"配置非法: mywhoosh.{key} 必须是 >= 1 的整数")
+            mywhoosh[key] = value
+
     return config
 
 
@@ -79,5 +102,14 @@ def update_igp_token(path: str, token: str) -> None:
     with open(path, encoding="utf-8") as f:
         config = json.load(f)
     config.setdefault("igpsport", {})["access_token"] = token
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(config, f, indent=2, ensure_ascii=False)
+
+
+def update_strava_cookie(path: str, cookie: str) -> None:
+    """把轮换后的 Strava cookie 写回 config.json（其余字段保持不变）。"""
+    with open(path, encoding="utf-8") as f:
+        config = json.load(f)
+    config.setdefault("strava", {})["cookie"] = cookie
     with open(path, "w", encoding="utf-8") as f:
         json.dump(config, f, indent=2, ensure_ascii=False)

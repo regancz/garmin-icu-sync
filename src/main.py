@@ -6,11 +6,13 @@ import sys
 
 from garminconnect import Garmin
 
-from src.config import ConfigError, load_config, update_igp_token
+from src.config import ConfigError, load_config, update_igp_token, update_strava_cookie
 from src.garmin_reader import GarminReader
 from src.icu_writer import IcuWriter
 from src.igp_sync import run_igp_sync
 from src.igp_writer import IgpWriter
+from src.mywhoosh_sync import run_mywhoosh_sync
+from src.strava_web import StravaWeb
 from src.sync import run_sync
 from src.weight_sync import run_weight_step
 
@@ -28,6 +30,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--igp-after", default=None, help="iGPSPORT 补缺回看起点 YYYY-MM-DD（覆盖配置）")
     parser.add_argument("--igp-limit", type=int, default=None, help="iGPSPORT 单次最多补传条数（覆盖配置）")
+    parser.add_argument(
+        "--mywhoosh-sync",
+        action="store_true",
+        help="Strava（MyWhoosh）→ Garmin：按设备名挑 MyWhoosh 活动，下载原始 FIT 导入",
+    )
+    parser.add_argument("--mywhoosh-days", type=int, default=None, help="MyWhoosh 回看天数（覆盖配置）")
     args = parser.parse_args(argv)
 
     if args.days is not None and args.days < 1:
@@ -62,6 +70,20 @@ def main(argv: list[str] | None = None) -> int:
             print("iGPSPORT 单次条数必须是 >= 1 的整数", file=sys.stderr)
             return 1
         igp_limit = raw_limit
+
+    mywhoosh_days = None
+    if args.mywhoosh_sync:
+        if "strava" not in config:
+            print("配置缺少 strava 段，无法执行 --mywhoosh-sync", file=sys.stderr)
+            return 1
+        mywhoosh_days = (
+            args.mywhoosh_days
+            if args.mywhoosh_days is not None
+            else config.get("mywhoosh", {}).get("days", 7)
+        )
+        if mywhoosh_days < 1:
+            print("--mywhoosh-days 必须 >= 1", file=sys.stderr)
+            return 1
 
     days = args.days if args.days is not None else config["sync"]["days"]
 
@@ -133,7 +155,42 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  {err['activity']}: {err['error']}", file=sys.stderr)
         igp_errors = bool(ireport["errors"])
 
-    return 1 if (report["errors"] or weight_errors or igp_errors) else 0
+    mywhoosh_errors = False
+    if args.mywhoosh_sync:
+        section = config.get("mywhoosh", {})
+        try:
+            strava = StravaWeb(config["strava"]["cookie"])
+        except Exception as e:
+            print(f"Strava 会话初始化失败: {e}", file=sys.stderr)
+            return 1
+        try:
+            mreport = run_mywhoosh_sync(
+                strava,
+                client,
+                days=mywhoosh_days,
+                limit=section.get("limit", 20),
+                dry_run=args.dry_run,
+                keywords=section.get("keywords"),
+            )
+        except Exception as e:
+            print(f"MyWhoosh 同步失败: {e}", file=sys.stderr)
+            return 1
+        finally:
+            if strava.cookie != config["strava"]["cookie"]:
+                update_strava_cookie(args.config, strava.cookie)
+        print(
+            f"mywhoosh{marker}: uploaded={len(mreport['uploaded'])} "
+            f"skipped={len(mreport['skipped'])} errors={len(mreport['errors'])} "
+            f"candidates={len(mreport['candidates'])} remaining={mreport['remaining']}"
+        )
+        if args.dry_run:
+            for activity_id in mreport["processed"]:
+                print(f"  would import {activity_id}")
+        for err in mreport["errors"]:
+            print(f"  {err['activity']}: {err['error']}", file=sys.stderr)
+        mywhoosh_errors = bool(mreport["errors"])
+
+    return 1 if (report["errors"] or weight_errors or igp_errors or mywhoosh_errors) else 0
 
 
 if __name__ == "__main__":
