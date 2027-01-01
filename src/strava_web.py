@@ -21,6 +21,7 @@ XHR_HEADERS = {"X-Requested-With": "XMLHttpRequest", "Accept": "application/json
 PAGE_SIZE = 20
 DEVICE_RE = re.compile(r"class=['\"]device spans8['\"]\s*>\s*([^<]+?)\s*<")
 FILENAME_RE = re.compile(r'filename="([^"]+)"')
+ACTIVITY_ID_RE = re.compile(r"\A[0-9]+\Z")
 FIT_MAGIC = b".FIT"
 MIN_FILE_BYTES = 1024
 COOKIE_NAME = "_strava4_session"
@@ -32,11 +33,17 @@ class StravaWebError(Exception):
     """Strava 网页接口调用失败或 cookie 失效。"""
 
 
+def valid_activity_id(value) -> str | None:
+    """Strava 的 activity id 只会是数字；非数字一律拒绝（activity id 会进 URL 和落盘文件名）。"""
+    text = str(value)
+    return text if ACTIVITY_ID_RE.match(text) else None
+
+
 def _normalize(model) -> dict | None:
     if not isinstance(model, dict):
         return None
-    activity_id = model.get("id") or model.get("id_str")
-    if not activity_id:
+    activity_id = valid_activity_id(model.get("id") or model.get("id_str") or "")
+    if activity_id is None:
         return None
 
     def _number(key):
@@ -44,7 +51,7 @@ def _normalize(model) -> dict | None:
         return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
 
     return {
-        "id": str(activity_id),
+        "id": activity_id,
         "name": model.get("name") or "",
         "sport_type": model.get("sport_type") or model.get("type") or "",
         "start_ts": _number("start_date_local_raw"),
@@ -73,13 +80,21 @@ class StravaWeb:
         """当前 cookie；Strava 轮换后与构造时的值不同，调用方需回写。"""
         jar = getattr(self.session, "cookies", None)
         if jar is not None:
-            try:
-                current = jar.get(COOKIE_NAME, domain=COOKIE_DOMAIN)
-            except Exception:
-                current = None
-            if current:
-                return current
+            for lookup in ({"domain": COOKIE_DOMAIN}, {}):
+                try:
+                    current = jar.get(COOKIE_NAME, **lookup)
+                except Exception:
+                    current = None
+                if current:
+                    return current
         return self._cookie
+
+    @staticmethod
+    def _require_activity_id(activity_id) -> str:
+        valid = valid_activity_id(activity_id)
+        if valid is None:
+            raise StravaWebError(f"非法 activity id: {activity_id!r}")
+        return valid
 
     def _get(self, url: str, timeout: int = 30, **kwargs):
         try:
@@ -137,6 +152,7 @@ class StravaWeb:
 
     def device_name(self, activity_id: str) -> str | None:
         """活动页设备名（Strava 设备映射给的，如 MyWhoosh / Zwift / Garmin Forerunner 255）。"""
+        activity_id = self._require_activity_id(activity_id)
         response = self._get(ACTIVITY_URL % activity_id)
         self._check_auth(response)
         if response.status_code != 200:
@@ -146,6 +162,7 @@ class StravaWeb:
 
     def download_original(self, activity_id: str) -> tuple[str, bytes]:
         """下载上传到 Strava 的原始文件（MyWhoosh 是 FIT），返回 (文件名, 内容)。"""
+        activity_id = self._require_activity_id(activity_id)
         response = self._get(EXPORT_URL % activity_id, timeout=120)
         self._check_auth(response)
         if response.status_code != 200:

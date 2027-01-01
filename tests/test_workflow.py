@@ -29,6 +29,8 @@ def test_no_secrets_inline_and_state_persistence():
     # Review Focus 5：secret 只经 env 传递，run 块不得内联
     for step in wf["jobs"]["sync"]["steps"]:
         assert "secrets." not in step.get("run", "")
+        # dispatch 输入同理：内联进 run 块会被注入 shell
+        assert "${{ inputs." not in step.get("run", "")
     assert "${{ secrets.CONFIG_JSON }}" in text
     # Review Focus 2/3：登录态持久化三件套
     all_runs = " ".join(s.get("run", "") for s in wf["jobs"]["sync"]["steps"])

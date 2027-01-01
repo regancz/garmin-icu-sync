@@ -281,3 +281,27 @@ def test_load_state_tolerates_missing_and_broken_file(tmp_path):
     broken = tmp_path / "broken.json"
     broken.write_text("{not json")
     assert load_state(str(broken)) == set()
+
+
+def test_run_rejects_non_numeric_activity_id(tmp_path):
+    strava = FakeStrava([{**_activity(1), "id": "../../evil"}], {})
+    garmin = FakeGarmin()
+    report = run_mywhoosh_sync(strava, garmin, state_path=str(tmp_path / "s.json"), workdir=str(tmp_path / "w"))
+    assert report["errors"][0]["error"] == "非法 activity id"
+    assert strava.device_calls == []
+    assert garmin.imports == []
+
+
+def test_run_removes_temporary_fit_after_import(tmp_path):
+    workdir = tmp_path / "w"
+    strava = FakeStrava([_activity(1)], {1: "MyWhoosh"})
+    run_mywhoosh_sync(strava, FakeGarmin(), state_path=str(tmp_path / "s.json"), workdir=str(workdir))
+    assert list(workdir.iterdir()) == []
+
+
+def test_run_removes_temporary_fit_after_failure(tmp_path):
+    workdir = tmp_path / "w"
+    strava = FakeStrava([_activity(1)], {1: "MyWhoosh"})
+    garmin = FakeGarmin(import_error_ids={1})
+    run_mywhoosh_sync(strava, garmin, state_path=str(tmp_path / "s.json"), workdir=str(workdir))
+    assert list(workdir.iterdir()) == []
