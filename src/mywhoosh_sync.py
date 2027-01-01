@@ -11,6 +11,7 @@ import os
 import time
 
 from src.igp_sync import fetch_garmin_activities
+from src.strava_web import valid_activity_id
 
 DEFAULT_KEYWORDS = ("mywhoosh",)
 STATE_FILE = "data/mywhoosh_state.json"
@@ -146,21 +147,28 @@ def _import_one(strava, client, activity: dict, garmin_activities: list[dict], w
         return "garmin", None
     _, data = strava.download_original(activity_id)
     path = os.path.join(workdir, f"{activity_id}.fit")
-    with open(path, "wb") as f:
-        f.write(data)
     try:
-        result = client.import_activity(path)
-    except Exception as e:
-        if is_duplicate(e):
-            return "duplicate", None
-        raise
-    garmin_id = imported_activity_id(result)
-    if garmin_id is None:
-        message = failure_message(result)
-        if is_duplicate(message):
-            return "duplicate", None
-        raise MyWhooshError(message or "Garmin 导入未返回活动 id")
-    return "uploaded", garmin_id
+        with open(path, "wb") as f:
+            f.write(data)
+        try:
+            result = client.import_activity(path)
+        except Exception as e:
+            if is_duplicate(e):
+                return "duplicate", None
+            raise
+        garmin_id = imported_activity_id(result)
+        if garmin_id is None:
+            message = failure_message(result)
+            if is_duplicate(message):
+                return "duplicate", None
+            raise MyWhooshError(message or "Garmin 导入未返回活动 id")
+        return "uploaded", garmin_id
+    finally:
+        # 临时 FIT 不留盘：导入失败时下次重跑会重新下载
+        try:
+            os.remove(path)
+        except OSError:
+            pass
 
 
 def run_mywhoosh_sync(
@@ -192,7 +200,11 @@ def run_mywhoosh_sync(
 
     pending = []
     for activity in activities:
-        activity_id = activity["id"]
+        activity_id = valid_activity_id(activity.get("id"))
+        if activity_id is None:
+            report["errors"].append({"activity": str(activity.get("id")), "error": "非法 activity id"})
+            continue
+        activity["id"] = activity_id
         if activity_id in synced:
             report["skipped"].append({"activity": activity_id, "reason": "state"})
             continue

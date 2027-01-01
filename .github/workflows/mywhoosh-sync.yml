@@ -16,15 +16,22 @@ on:
 permissions:
   contents: read
 
+# 定时与手动触发可能撞车：并发跑会各自通过判重，把同一条活动导入两次
+concurrency:
+  group: mywhoosh-sync
+  cancel-in-progress: false
+
 jobs:
   sync:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
+          cache: pip
       - run: pip install -r requirements.txt
 
       - name: 还原 config.json
@@ -53,11 +60,13 @@ jobs:
       - name: 同步
         env:
           GARMINTOKENS: data/garmin_tokens
+          INPUT_DAYS: ${{ inputs.days }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
         run: |
           mkdir -p data
           ARGS=(--config config.json --mywhoosh-sync)
-          [ -n "${{ inputs.days }}" ] && ARGS+=(--mywhoosh-days "${{ inputs.days }}")
-          [ "${{ inputs.dry_run }}" = "true" ] && ARGS+=(--dry-run)
+          [ -n "$INPUT_DAYS" ] && ARGS+=(--mywhoosh-days "$INPUT_DAYS")
+          [ "$INPUT_DRY_RUN" = "true" ] && ARGS+=(--dry-run)
           python -m src.main "${ARGS[@]}"
 
       - name: 回存 Strava cookie

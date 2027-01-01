@@ -174,3 +174,35 @@ def test_cookie_property_prefers_rotated_value():
 def test_cookie_property_falls_back_to_initial_value():
     web = StravaWeb("original", session=FakeSession(lambda url, params: FakeResponse()))
     assert web.cookie == "original"
+
+
+def test_list_activities_skips_non_numeric_ids():
+    models = [_model(1), {**_model(2), "id": "../../etc/passwd"}, {**_model(3), "id": "abc"}]
+    web = StravaWeb(
+        "ck",
+        session=FakeSession(lambda url, params: FakeResponse(json_data={"models": models, "total": 3})),
+    )
+    assert [a["id"] for a in web.list_activities()] == ["1"]
+
+
+def test_device_name_rejects_non_numeric_id():
+    web = StravaWeb("ck", session=FakeSession(lambda url, params: FakeResponse(text=DEVICE_HTML)))
+    with pytest.raises(StravaWebError, match="activity id"):
+        web.device_name("../../etc/passwd")
+
+
+def test_download_original_rejects_non_numeric_id():
+    web = StravaWeb("ck", session=FakeSession(lambda url, params: FakeResponse(content=FIT_BYTES)))
+    with pytest.raises(StravaWebError, match="activity id"):
+        web.download_original("1/../../x")
+
+
+def test_cookie_property_falls_back_to_name_only_lookup():
+    class DomainStrictJar:
+        def get(self, name, domain=None):
+            return None if domain else "rotated"
+
+    session = FakeSession(lambda url, params: FakeResponse())
+    session.cookies = DomainStrictJar()
+    web = StravaWeb("original", session=session)
+    assert web.cookie == "rotated"

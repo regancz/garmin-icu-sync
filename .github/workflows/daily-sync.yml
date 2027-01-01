@@ -52,11 +52,13 @@ jobs:
       - name: 同步
         env:
           GARMINTOKENS: data/garmin_tokens
+          INPUT_DAYS: ${{ inputs.days }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
         run: |
           mkdir -p data
           ARGS=(--config config.json --xiaomi-sync --igp-sync)
-          [ -n "${{ inputs.days }}" ] && ARGS+=(--days "${{ inputs.days }}")
-          [ "${{ inputs.dry_run }}" = "true" ] && ARGS+=(--dry-run)
+          [ -n "$INPUT_DAYS" ] && ARGS+=(--days "$INPUT_DAYS")
+          [ "$INPUT_DRY_RUN" = "true" ] && ARGS+=(--dry-run)
           python -m src.main "${ARGS[@]}"
 
       - name: 回存小米 token
